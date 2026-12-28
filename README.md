@@ -107,4 +107,5 @@ node scripts/generate.cjs \
 
 ## 5. 延伸阅读
 
+- [docs/workbuddy-protocol.md](docs/workbuddy-protocol.md)：CodeBuddy CLI `2.192.0`（WorkBuddy）协议、请求头白名单与 TuringShield 规范参考。
 - [docs/ab-test-and-cli-notes.md](docs/ab-test-and-cli-notes.md)：CodeBuddy CLI `2.192.0` 源码核实、Wine 多路画像特征、A/B 存活测试结论与渐进式压测清单（已脱敏）。
