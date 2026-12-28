@@ -8,6 +8,7 @@ fingerprint hashes, and generates structured JSON or Markdown isolation reports.
 CLI examples:
   python3 hardware_report.py --format md
   python3 hardware_report.py --format json --probe-ip
+  python3 hardware_report.py --format md --probe-wmic
   python3 hardware_report.py --compare report-a.json report-b.json --format md
 """
 
@@ -19,7 +20,9 @@ import json
 import os
 import platform
 import re
+import shutil
 import socket
+import subprocess
 import sys
 import time
 import urllib.request
@@ -248,7 +251,95 @@ def collect_host_info(probe_ip: bool = False) -> dict:
     }
 
 
-def collect_wine_profile(name: str, prefix_dir: str, token_file: str, host_hash: str) -> dict:
+WMIC_QUERIES = (
+    ("Win32_ComputerSystemProduct", ("Vendor", "Name", "IdentifyingNumber", "UUID")),
+    ("Win32_BIOS", ("Manufacturer", "SMBIOSBIOSVersion", "SerialNumber")),
+    ("Win32_BaseBoard", ("Manufacturer", "Product", "SerialNumber")),
+    ("Win32_DiskDrive", ("Model", "SerialNumber", "InterfaceType")),
+)
+
+
+def _find_wine_bin() -> str:
+    env_bin = os.environ.get("WINE_BIN", "").strip()
+    if env_bin:
+        return env_bin
+    for cand in ("wine64", "wine"):
+        found = shutil.which(cand)
+        if found:
+            return found
+    return "/usr/lib/wine/wine64" if os.path.exists("/usr/lib/wine/wine64") else ""
+
+
+def _parse_wmic_list(stdout: str) -> list[dict[str, str]]:
+    items: list[dict[str, str]] = []
+    cur: dict[str, str] = {}
+    for raw_line in stdout.splitlines():
+        line = raw_line.replace("\r", "").strip()
+        if not line:
+            if cur:
+                items.append(cur)
+                cur = {}
+            continue
+        if "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = k.strip()
+        v = v.strip()
+        if k:
+            cur[k] = v
+    if cur:
+        items.append(cur)
+    return items
+
+
+def _probe_wmic(prefix_dir: str, timeout: float = 12.0) -> dict:
+    wine_bin = _find_wine_bin()
+    if not wine_bin:
+        return {"ok": False, "error": "wine binary not found", "classes": {}}
+    if not os.path.isdir(prefix_dir):
+        return {"ok": False, "error": "wine prefix not found", "classes": {}}
+    env = dict(os.environ)
+    env["WINEPREFIX"] = prefix_dir
+    env["WINEDEBUG"] = "-all"
+    classes: dict[str, list[dict[str, str]] | dict] = {}
+    errors: list[str] = []
+    for cls_name, fields in WMIC_QUERIES:
+        cmd = [wine_bin, "wmic", "path", cls_name, "get", ",".join(fields), "/format:list"]
+        try:
+            proc = subprocess.run(
+                cmd,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                timeout=timeout,
+                check=False,
+            )
+            txt = proc.stdout.decode("utf-8", errors="replace")
+            rows = _parse_wmic_list(txt)
+            classes[cls_name] = rows
+            if proc.returncode != 0 and not rows:
+                errors.append(f"{cls_name}: rc={proc.returncode}")
+        except subprocess.TimeoutExpired:
+            classes[cls_name] = []
+            errors.append(f"{cls_name}: timeout")
+        except Exception as exc:
+            classes[cls_name] = []
+            errors.append(f"{cls_name}: {str(exc)[:60]}")
+    return {
+        "ok": any(bool(v) for v in classes.values()),
+        "error": "; ".join(errors)[:200],
+        "classes": classes,
+    }
+
+
+def collect_wine_profile(
+    name: str,
+    prefix_dir: str,
+    token_file: str,
+    host_hash: str,
+    probe_wmic: bool = False,
+) -> dict:
     sys_reg = os.path.join(prefix_dir, "system.reg")
     user_reg = os.path.join(prefix_dir, "user.reg")
     kernel32 = os.path.join(prefix_dir, "drive_c", "windows", "system32", "kernel32.dll")
@@ -290,7 +381,9 @@ def collect_wine_profile(name: str, prefix_dir: str, token_file: str, host_hash:
         }
     )
 
-    return {
+    wmic_info = _probe_wmic(prefix_dir) if (probe_wmic and os.path.isfile(sys_reg)) else None
+
+    out = {
         "name": name,
         "prefixDir": prefix_dir,
         "initialized": bool(os.path.isfile(kernel32) or os.path.isfile(sys_reg)),
@@ -303,6 +396,9 @@ def collect_wine_profile(name: str, prefix_dir: str, token_file: str, host_hash:
         "token": tok_info,
         "fingerprintHash": fp_hash,
     }
+    if wmic_info is not None:
+        out["wmic"] = wmic_info
+    return out
 
 
 def _distinct_summary(values: list[str]) -> dict:
@@ -387,6 +483,7 @@ def build_report(
     single_token_file: str | None = None,
     base_wine_prefix: str | None = None,
     probe_ip: bool = False,
+    probe_wmic: bool = False,
 ) -> dict:
     output_dir = output_dir or os.environ.get("OUTPUT_DIR", "/turing-token")
     profiles_dir = profiles_dir or os.environ.get("WINE_PROFILES_DIR", "/wine-profiles")
@@ -399,16 +496,21 @@ def build_report(
 
     host = collect_host_info(probe_ip=probe_ip)
     items: list[dict] = []
+    wmic_done = False
     if profiles:
         for nm in profiles:
-            items.append(
-                collect_wine_profile(
-                    name=nm,
-                    prefix_dir=os.path.join(profiles_dir, nm),
-                    token_file=os.path.join(output_dir, nm, "device-token.txt"),
-                    host_hash=host["hostFingerprintHash"],
-                )
+            p_dir = os.path.join(profiles_dir, nm)
+            do_wmic = bool(probe_wmic and not wmic_done and os.path.isfile(os.path.join(p_dir, "system.reg")))
+            item = collect_wine_profile(
+                name=nm,
+                prefix_dir=p_dir,
+                token_file=os.path.join(output_dir, nm, "device-token.txt"),
+                host_hash=host["hostFingerprintHash"],
+                probe_wmic=do_wmic,
             )
+            if do_wmic:
+                wmic_done = True
+            items.append(item)
     else:
         items.append(
             collect_wine_profile(
@@ -416,6 +518,7 @@ def build_report(
                 prefix_dir=base_wine_prefix,
                 token_file=single_token_file,
                 host_hash=host["hostFingerprintHash"],
+                probe_wmic=probe_wmic,
             )
         )
 
@@ -524,7 +627,29 @@ def format_markdown(report: dict) -> str:
             f"| {tk_txt} | `{p['fingerprintHash']}` |"
         )
 
-    lines.extend(["", "## 3. 隔离性结论与建议", ""])
+    wmic_profiles = [p for p in report["profiles"] if p.get("wmic")]
+    if wmic_profiles:
+        lines.extend(["", "## 3. Wine WMI 探测结果（SDK 视角）", ""])
+        for p in wmic_profiles:
+            wm = p["wmic"]
+            lines.append(f"- **采样分区**: `{p['name']}`（`ok={wm.get('ok')}`）")
+            if wm.get("error"):
+                lines.append(f"- **提示**: `{wm['error']}`")
+            classes = wm.get("classes") or {}
+            lines.append("")
+            lines.append("| WMI 类 | 返回内容 |")
+            lines.append("| --- | --- |")
+            for cls_name, rows in classes.items():
+                if not rows:
+                    lines.append(f"| `{cls_name}` | 无返回值 |")
+                    continue
+                summary_parts = []
+                for row in rows[:3]:
+                    kv = ", ".join(f"{k}=`{v or '-'}`" for k, v in row.items())
+                    summary_parts.append(kv)
+                lines.append(f"| `{cls_name}` | {' ; '.join(summary_parts)} |")
+
+    lines.extend(["", "## 4. 隔离性结论与建议", ""])
     lines.append(f"- **同实例共享字段**: {', '.join(f'`{f}`' for f in a['sharedHostFields'])}")
     for rec in a["recommendations"]:
         lines.append(f"- {rec}")
@@ -557,6 +682,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="turing-feeder hardware & Wine isolation report")
     parser.add_argument("--format", choices=("json", "md"), default="json")
     parser.add_argument("--probe-ip", action="store_true", help="Probe outbound public IP via HTTPS")
+    parser.add_argument("--probe-wmic", action="store_true", help="Probe Wine WMI classes (first initialized profile)")
     parser.add_argument("--compare", nargs="*", help="Compare multiple saved JSON report files")
     args = parser.parse_args()
 
@@ -574,7 +700,7 @@ def main() -> int:
             sys.stdout.write(json.dumps(comp, ensure_ascii=False, indent=2) + "\n")
         return 0
 
-    report = build_report(probe_ip=args.probe_ip)
+    report = build_report(probe_ip=args.probe_ip, probe_wmic=args.probe_wmic)
     if args.format == "md":
         sys.stdout.write(format_markdown(report))
     else:

@@ -5,7 +5,7 @@ Routes:
   GET /health            Unauthenticated health summary (no raw tokens)
   GET /tokens            List configured profiles & redacted status (auth required)
   GET /report            Hardware & Wine isolation diagnostic report (auth required)
-                         (?format=json|md, ?probe_ip=1)
+                         (?format=json|md, ?probe_ip=1, ?probe_wmic=1)
   GET /token             Default single token, or first profile when WINE_PROFILES is set
   GET /token/<profile>   Token for a specific WINE_PROFILES entry (auth required)
 
@@ -167,12 +167,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send_json(500, {"ok": False, "error": "hardware_report module unavailable"})
             qs = parse_qs(parsed.query)
             probe_ip = (qs.get("probe_ip") or [""])[0].lower() in ("1", "true", "yes")
+            probe_wmic = (qs.get("probe_wmic") or [""])[0].lower() in ("1", "true", "yes")
             fmt = (qs.get("format") or ["json"])[0].lower()
             report = hardware_report.build_report(
                 profiles=PROFILES,
                 output_dir=OUTPUT_DIR,
                 single_token_file=SINGLE_TOKEN_FILE,
                 probe_ip=probe_ip,
+                probe_wmic=probe_wmic,
             )
             if fmt in ("md", "markdown", "text"):
                 data = hardware_report.format_markdown(report).encode("utf-8")
