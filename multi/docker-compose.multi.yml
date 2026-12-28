@@ -1,0 +1,67 @@
+# Turing Feeder 多实例编排
+#
+# 每个实例 = 独立容器 + 独立 WINEPREFIX（/root/.wine，容器内文件系统隔离）
+#          + 独立 token 输出目录（./tokens/<id>/device-token.txt）
+# 每个容器内跑的是官方 Windows SDK 的 Wine 进程，生成的是真实 v3: token 而不是
+# 随机伪造字符串。
+#
+# 前置：../vendor 下已放好 node.exe 与 turing-sdk/（同单实例 README）。
+# 启动：docker compose -f docker-compose.multi.yml up -d --build
+# 看日志：docker compose -f docker-compose.multi.yml logs -f
+# 停止：docker compose -f docker-compose.multi.yml down
+#
+# 增加实例：复制一段 service，改 container_name / INSTANCE_ID / tokens 目录。
+
+x-turing-feeder: &turing-feeder
+  build:
+    context: ..
+    dockerfile: Dockerfile
+  restart: unless-stopped
+  entrypoint: ["/app/multi/refresh-multi.sh"]
+  environment:
+    TZ: Asia/Shanghai
+    REFRESH_INTERVAL_SECONDS: "180"
+    VENDOR_DIR: /opt/turing-vendor
+    OUTPUT_DIR: /turing-token
+  volumes:
+    - ../vendor:/opt/turing-vendor:ro
+
+services:
+  turing-feeder-1:
+    <<: *turing-feeder
+    container_name: codebuddy-turing-feeder-1
+    environment:
+      INSTANCE_ID: "1"
+      TZ: Asia/Shanghai
+      REFRESH_INTERVAL_SECONDS: "180"
+      VENDOR_DIR: /opt/turing-vendor
+      OUTPUT_DIR: /turing-token
+    volumes:
+      - ../vendor:/opt/turing-vendor:ro
+      - ./tokens/1:/turing-token
+
+  turing-feeder-2:
+    <<: *turing-feeder
+    container_name: codebuddy-turing-feeder-2
+    environment:
+      INSTANCE_ID: "2"
+      TZ: Asia/Shanghai
+      REFRESH_INTERVAL_SECONDS: "180"
+      VENDOR_DIR: /opt/turing-vendor
+      OUTPUT_DIR: /turing-token
+    volumes:
+      - ../vendor:/opt/turing-vendor:ro
+      - ./tokens/2:/turing-token
+
+  turing-feeder-3:
+    <<: *turing-feeder
+    container_name: codebuddy-turing-feeder-3
+    environment:
+      INSTANCE_ID: "3"
+      TZ: Asia/Shanghai
+      REFRESH_INTERVAL_SECONDS: "180"
+      VENDOR_DIR: /opt/turing-vendor
+      OUTPUT_DIR: /turing-token
+    volumes:
+      - ../vendor:/opt/turing-vendor:ro
+      - ./tokens/3:/turing-token

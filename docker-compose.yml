@@ -1,0 +1,15 @@
+services:
+  turing-feeder:
+    build: .
+    container_name: turing-feeder
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      REFRESH_INTERVAL_SECONDS: "${REFRESH_INTERVAL_SECONDS:-180}"
+      TURING_CHANNEL_ID: "${TURING_CHANNEL_ID:-109137}"
+      VENDOR_DIR: /opt/turing-vendor
+      OUTPUT_DIR: /turing-token
+      OUTPUT_FILE: /turing-token/device-token.txt
+    volumes:
+      - ./vendor:/opt/turing-vendor:ro
+      - ./turing-token:/turing-token

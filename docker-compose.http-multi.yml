@@ -1,0 +1,33 @@
+# 单容器多路输出（多 WINEPREFIX + 多路 HTTP 接口）示例
+#
+# 前置：同级目录 ./vendor/ 下放好 node.exe 与 turing-sdk/。
+# 启动：FEEDER_API_KEY=换成你的随机密钥 docker compose -f docker-compose.http-multi.yml up -d --build
+# 接口：
+#   GET /health     健康与各路就绪状态（免鉴权，不含票据原文）
+#   GET /tokens     各路状态列表（需密钥，不含票据原文）
+#   GET /token/1    第 1 路票据（需密钥）
+#   GET /token/2    第 2 路票据（需密钥）
+#   GET /token/3    第 3 路票据（需密钥）
+# 公网建议在宿主机 Nginx/OpenResty 反代 HTTPS，只把端口绑 127.0.0.1。
+
+services:
+  turing-feeder:
+    build: .
+    container_name: codebuddy-turing-feeder
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18790:18790"
+    environment:
+      TZ: Asia/Shanghai
+      REFRESH_INTERVAL_SECONDS: "180"
+      VENDOR_DIR: /opt/turing-vendor
+      OUTPUT_DIR: /turing-token
+      WINE_PROFILES: "1,2,3"
+      WINE_PROFILES_DIR: /wine-profiles
+      FEEDER_HTTP_HOST: "0.0.0.0"
+      FEEDER_HTTP_PORT: "18790"
+      FEEDER_API_KEY: "${FEEDER_API_KEY:-}"
+    volumes:
+      - ./vendor:/opt/turing-vendor:ro
+      - ./turing-token:/turing-token
+      - ./wine-profiles:/wine-profiles

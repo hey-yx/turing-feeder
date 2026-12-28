@@ -1,0 +1,14 @@
+# Closed-source SDK binaries (never commit)
+vendor/
+
+# Runtime generated tokens and Wine prefixes
+turing-token/
+wine-profiles/
+multi/tokens/
+
+# Local config & logs
+.env
+*.log
+.DS_Store
+__pycache__/
+*.pyc
