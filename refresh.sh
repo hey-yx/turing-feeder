@@ -35,7 +35,9 @@ valid_profile_name() {
 
 ensure_wine_win10() {
   wp="$1"
+  label="${2:-default}"
   if [ -f "$wp/.win10_set" ] && [ -f "$wp/drive_c/windows/system32/kernel32.dll" ]; then
+    apply_wine_computer_name "$wp" "$label"
     return 0
   fi
   if [ ! -f "$wp/drive_c/windows/system32/kernel32.dll" ]; then
@@ -44,8 +46,39 @@ ensure_wine_win10() {
   mkdir -p "$wp"
   WINEPREFIX="$wp" timeout 90 "$WINE_BIN" wineboot -i >/dev/null 2>&1 || true
   WINEPREFIX="$wp" timeout 30 "$WINE_BIN" reg add 'HKCU\Software\Wine' /v Version /t REG_SZ /d win10 /f >/dev/null 2>&1 || true
+  apply_wine_computer_name "$wp" "$label"
   WINEPREFIX="$wp" wineserver -w >/dev/null 2>&1 || true
   touch "$wp/.win10_set"
+}
+
+derive_desktop_name() {
+  label="$1"
+  if [ -n "${COMPUTER_NAME:-}" ]; then
+    printf '%s' "$COMPUTER_NAME" | tr '[:lower:]' '[:upper:]' | cut -c1-15
+    return 0
+  fi
+  if [ "${AUTO_DESKTOP_NAME:-1}" = "0" ]; then
+    return 1
+  fi
+  seed="$(hostname 2>/dev/null || echo host)-$label"
+  suffix="$(printf '%s' "$seed" | sha256sum | cut -c1-7 | tr '[:lower:]' '[:upper:]')"
+  printf 'DESKTOP-%s' "$suffix"
+}
+
+apply_wine_computer_name() {
+  wp="$1"
+  label="${2:-default}"
+  cname="$(derive_desktop_name "$label" || true)"
+  [ -z "$cname" ] && return 0
+  marker="$wp/.computer_name"
+  if [ -f "$marker" ] && [ "$(cat "$marker" 2>/dev/null || true)" = "$cname" ]; then
+    return 0
+  fi
+  WINEPREFIX="$wp" timeout 20 "$WINE_BIN" reg add 'HKLM\System\CurrentControlSet\Control\ComputerName\ComputerName' /v ComputerName /t REG_SZ /d "$cname" /f >/dev/null 2>&1 || true
+  WINEPREFIX="$wp" timeout 20 "$WINE_BIN" reg add 'HKLM\System\CurrentControlSet\Control\ComputerName\ActiveComputerName' /v ComputerName /t REG_SZ /d "$cname" /f >/dev/null 2>&1 || true
+  WINEPREFIX="$wp" timeout 20 "$WINE_BIN" reg add 'HKLM\System\CurrentControlSet\Services\Tcpip\Parameters' /v Hostname /t REG_SZ /d "$cname" /f >/dev/null 2>&1 || true
+  WINEPREFIX="$wp" timeout 20 "$WINE_BIN" reg add 'HKLM\System\CurrentControlSet\Services\Tcpip\Parameters' /v 'NV Hostname' /t REG_SZ /d "$cname" /f >/dev/null 2>&1 || true
+  printf '%s\n' "$cname" > "$marker"
 }
 
 refresh_profile() {
@@ -60,7 +93,7 @@ refresh_profile() {
   fi
 
   mkdir -p "$target_dir"
-  ensure_wine_win10 "$wp"
+  ensure_wine_win10 "$wp" "$label"
 
   out_file="$(mktemp)"
   err_file="$(mktemp)"
