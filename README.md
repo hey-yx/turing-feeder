@@ -104,3 +104,7 @@ node scripts/generate.cjs \
 - 已经因无 token 或风控被吊销的账号，仅补填 token 不会自动恢复，需带真实 `X-Device-Token` 重新登录。
 - 同一台机器跑同一 SDK 生成的仍是同一底层设备画像；大规模多号请按组隔离部署。
 - 不要在日志或公共仓库中泄露 `device-token.txt` 原文、`FEEDER_API_KEY` 或闭源 `vendor/` 文件。
+
+## 5. 延伸阅读
+
+- [docs/ab-test-and-cli-notes.md](docs/ab-test-and-cli-notes.md)：CodeBuddy CLI `2.192.0` 源码核实、Wine 多路画像特征、A/B 存活测试结论与渐进式压测清单（已脱敏）。
