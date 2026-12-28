@@ -55,8 +55,16 @@ FEEDER_API_KEY=你的随机密钥 docker compose -f docker-compose.http-multi.ym
 
 - `GET /health`：健康检查与各路就绪状态（免鉴权，不含 token 原文）
 - `GET /tokens`：各路状态列表（需鉴权，不含 token 原文）
+- `GET /report`：硬件与 Wine 分区隔离性自检报告（需鉴权，支持 `?format=json|md`、`?probe_ip=1`，不含 token 原文）
 - `GET /token`：默认或第一路 token（需鉴权）
 - `GET /token/<profile>`：指定 profile 的 token（需鉴权，追加 `?format=text` 返回纯文本）
+
+也可直接运行 CLI 生成或对比多份报告：
+
+```bash
+python3 hardware_report.py --format md --probe-ip
+python3 hardware_report.py --compare report-a.json report-b.json --format md
+```
 
 鉴权支持以下任一请求头：
 

@@ -13,8 +13,8 @@ RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debia
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY gen-token.cjs refresh.sh http_server.py /app/
+COPY gen-token.cjs refresh.sh http_server.py hardware_report.py /app/
 COPY multi/refresh-multi.sh /app/multi/refresh-multi.sh
-RUN chmod +x /app/refresh.sh /app/http_server.py /app/multi/refresh-multi.sh
+RUN chmod +x /app/refresh.sh /app/http_server.py /app/hardware_report.py /app/multi/refresh-multi.sh
 
 ENTRYPOINT ["/app/refresh.sh"]

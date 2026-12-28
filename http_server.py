@@ -4,6 +4,8 @@
 Routes:
   GET /health            Unauthenticated health summary (no raw tokens)
   GET /tokens            List configured profiles & redacted status (auth required)
+  GET /report            Hardware & Wine isolation diagnostic report (auth required)
+                         (?format=json|md, ?probe_ip=1)
   GET /token             Default single token, or first profile when WINE_PROFILES is set
   GET /token/<profile>   Token for a specific WINE_PROFILES entry (auth required)
 
@@ -23,6 +25,11 @@ import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
+
+try:
+    import hardware_report
+except Exception:
+    hardware_report = None
 
 HOST = os.environ.get("FEEDER_HTTP_HOST", "0.0.0.0")
 PORT = int(os.environ.get("FEEDER_HTTP_PORT", "18790"))
@@ -152,6 +159,31 @@ class Handler(BaseHTTPRequestHandler):
                     "profiles": _profiles_summary(),
                 },
             )
+
+        if path == "/report":
+            if not self._authorized():
+                return self._send_json(401, {"ok": False, "error": "unauthorized"})
+            if hardware_report is None:
+                return self._send_json(500, {"ok": False, "error": "hardware_report module unavailable"})
+            qs = parse_qs(parsed.query)
+            probe_ip = (qs.get("probe_ip") or [""])[0].lower() in ("1", "true", "yes")
+            fmt = (qs.get("format") or ["json"])[0].lower()
+            report = hardware_report.build_report(
+                profiles=PROFILES,
+                output_dir=OUTPUT_DIR,
+                single_token_file=SINGLE_TOKEN_FILE,
+                probe_ip=probe_ip,
+            )
+            if fmt in ("md", "markdown", "text"):
+                data = hardware_report.format_markdown(report).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/markdown; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            return self._send_json(200, report)
 
         profile = ""
         if path == "/token":
