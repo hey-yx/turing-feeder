@@ -265,7 +265,8 @@ def _derive_desktop_name(label: str) -> str:
     override = (os.environ.get("COMPUTER_NAME") or "").strip()
     if override:
         return override.upper()[:15]
-    seed = f"{socket.gethostname()}-{label}".encode("utf-8", errors="ignore")
+    seed_host = (os.environ.get("COMPUTER_NAME_SEED") or "").strip() or socket.gethostname()
+    seed = f"{seed_host}-{label}".encode("utf-8", errors="ignore")
     suffix = hashlib.sha256(seed).hexdigest()[:7].upper()
     return f"DESKTOP-{suffix}"
 
