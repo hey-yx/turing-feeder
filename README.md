@@ -1,5 +1,7 @@
 # turing-feeder
 
+**简体中文** | [English](README.en.md) | [Русский](README.ru.md)
+
 基于 Docker + Wine64 的独立 `X-Device-Token`（`v3:...`）定时刷新服务，从 `codebuddy-cli-proxy` 拆分而来。
 
 本仓库**不包含**任何闭源 SDK、`node.exe` 或 Wine 运行时资产，也不会伪造假 token；运行时需自行挂载官方 `win32-x64` SDK。
