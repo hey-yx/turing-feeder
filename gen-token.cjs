@@ -60,6 +60,7 @@ async function main() {
     throw new Error('invalid channel id: ' + channelId);
   }
   const timeoutMs = Number(args['timeout-ms'] || 25000);
+  const noCache = args['no-cache'] === 'true' || args['no-cache'] === '1' || process.env.TURING_USE_CACHE === '0';
   const binding = require(entry);
 
   // Official N-API exports are non-enumerable; probe functions directly.
@@ -79,7 +80,7 @@ async function main() {
   let raw;
   try {
     raw = await binding.fetchDeviceToken({
-      usingCachedMessage: true,
+      usingCachedMessage: !noCache,
       includesOutdatedMessage: false,
       includesDeviceInfo: true,
       timeoutMs,

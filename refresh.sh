@@ -81,16 +81,11 @@ apply_wine_computer_name() {
   printf '%s\n' "$cname" > "$marker"
 }
 
-refresh_profile() {
+_refresh_profile_locked() {
   label="$1"
   wp="$2"
   target_dir="$3"
   target_file="$4"
-
-  if [ ! -f "$VENDOR_DIR/node.exe" ] || [ ! -d "$VENDOR_DIR/turing-sdk" ]; then
-    echo "[turing-feeder] 缺少闭源依赖：$VENDOR_DIR/node.exe 或 $VENDOR_DIR/turing-sdk/（见 README.md）" >&2
-    return 1
-  fi
 
   mkdir -p "$target_dir"
   ensure_wine_win10 "$wp" "$label"
@@ -142,6 +137,31 @@ refresh_profile() {
   echo "[turing-feeder][$label] 已刷新 $target_file (channel=$TURING_CHANNEL_ID len=${byte_len}B prefix=$wp)"
   cleanup
   return 0
+}
+
+refresh_profile() {
+  label="$1"
+  wp="$2"
+  target_dir="$3"
+  target_file="$4"
+
+  if [ ! -f "$VENDOR_DIR/node.exe" ] || [ ! -d "$VENDOR_DIR/turing-sdk" ]; then
+    echo "[turing-feeder] 缺少闭源依赖：$VENDOR_DIR/node.exe 或 $VENDOR_DIR/turing-sdk/（见 README.md）" >&2
+    return 1
+  fi
+
+  mkdir -p "$wp"
+  if command -v flock >/dev/null 2>&1; then
+    (
+      flock -w 45 9 || {
+        echo "[turing-feeder][$label] 等待文件锁超时，跳过本轮" >&2
+        exit 1
+      }
+      _refresh_profile_locked "$label" "$wp" "$target_dir" "$target_file"
+    ) 9>"$wp/.wine.lock"
+  else
+    _refresh_profile_locked "$label" "$wp" "$target_dir" "$target_file"
+  fi
 }
 
 refresh_round() {
