@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | **English** | [Русский](README.ru.md)
 
-Standalone Docker + Wine64 scheduled refresh service for `X-Device-Token` (`v3:...`), split out from `codebuddy-cli-proxy`.
+Standalone Docker + Wine64 scheduled refresh service for `X-Device-Token` (`v3:...`), split out from `workbuddy2api-pure` (formerly `codebuddy-cli-proxy`).
 
 This repository does **not** include any proprietary SDK, `node.exe`, or Wine runtime assets, and it never fabricates fake tokens; you must mount the official `win32-x64` SDK at runtime.
 
@@ -42,7 +42,7 @@ docker compose up -d --build
 docker logs -f turing-feeder
 ```
 
-Atomically writes `./turing-token/device-token.txt` every **180 seconds** (via temp file + `mv -f`; consumers should mount the whole directory rather than the single file to avoid inode detachment).
+Atomically writes `./turing-token/device-token.txt` every **300 seconds** (via temp file + `mv -f`; consumers should mount the whole directory rather than the single file to avoid inode detachment).
 
 ### Mode B: Single-Container Multi-Profile HTTP Service
 
@@ -98,7 +98,7 @@ Supported `--client` presets: `cli` (default, CN `109137`), `workbuddy` (CN `109
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `REFRESH_INTERVAL_SECONDS` | `180` | Refresh interval (seconds) |
+| `REFRESH_INTERVAL_SECONDS` | `300` | Refresh interval (seconds) |
 | `TURING_CHANNEL_ID` | `109137` | SDK channel ID |
 | `VENDOR_DIR` | `/opt/turing-vendor` | Mount directory for `node.exe` and `turing-sdk/` |
 | `OUTPUT_DIR` | `/turing-token` | Root output directory for tokens |

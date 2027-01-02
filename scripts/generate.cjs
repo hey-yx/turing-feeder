@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 'use strict';
-// External X-Device-Token feeder for codebuddy-cli-proxy & account-oauth-hub.
+// External X-Device-Token feeder for workbuddy2api-pure & account-oauth-hub.
 //
 // Calls an official local TuringShield SDK to generate a real v3:... token,
 // then atomically writes it to a file (--out) and/or pushes it to a gateway API
-// (--push <base-url> --api-key <key> [--uid <uid>] [--ttl 600]).
+// (--push <base-url> --api-key <key> [--uid <uid>] [--ttl 360]).
 //
 // Clients:
 //   cli (default): official CodeBuddy CLI 2.192.0 SDK (CN channelId 109137)
@@ -284,7 +284,7 @@ async function main() {
   if (args.help || process.argv.length <= 2) {
     process.stdout.write(
       'Usage: node generate.cjs --sdk <path> [--client cli|workbuddy|vscode] [--channel 109137] ' +
-      '[--platform windows|macos] [--out <file>] [--push <url> --api-key <key> [--push-path /api/admin/device-token] [--uid <uid>] [--ttl 600]]\n'
+      '[--platform windows|macos] [--out <file>] [--push <url> --api-key <key> [--push-path /api/admin/device-token] [--uid <uid>] [--ttl 360]]\n'
     );
     return;
   }
@@ -321,7 +321,7 @@ async function main() {
     targets.push('file:' + path.resolve(args.out));
   }
   if (args.push) {
-    const ttl = args.ttl !== undefined ? Number(args.ttl) : 600;
+    const ttl = args.ttl !== undefined ? Number(args.ttl) : 360;
     await pushToken({
       baseUrl: args.push,
       apiKey: args['api-key'],

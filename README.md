@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.en.md) | [Русский](README.ru.md)
 
-基于 Docker + Wine64 的独立 `X-Device-Token`（`v3:...`）定时刷新服务，从 `codebuddy-cli-proxy` 拆分而来。
+基于 Docker + Wine64 的独立 `X-Device-Token`（`v3:...`）定时刷新服务，从 `workbuddy2api-pure`（原 `codebuddy-cli-proxy`）拆分而来。
 
 本仓库**不包含**任何闭源 SDK、`node.exe` 或 Wine 运行时资产，也不会伪造假 token；运行时需自行挂载官方 `win32-x64` SDK。
 
@@ -42,7 +42,7 @@ docker compose up -d --build
 docker logs -f turing-feeder
 ```
 
-每 **180 秒**原子写入 `./turing-token/device-token.txt`（通过临时文件 + `mv -f`，建议消费方挂载整个目录而不是单文件，避免 inode 脱钩）。
+每 **300 秒**原子写入 `./turing-token/device-token.txt`（通过临时文件 + `mv -f`，建议消费方挂载整个目录而不是单文件，避免 inode 脱钩）。
 
 ### 模式 B：单容器多路 HTTP 服务
 
@@ -98,13 +98,14 @@ node scripts/generate.cjs \
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `REFRESH_INTERVAL_SECONDS` | `180` | 刷新间隔（秒） |
+| `REFRESH_INTERVAL_SECONDS` | `300` | 刷新间隔（秒） |
 | `TURING_CHANNEL_ID` | `109137` | SDK 渠道号 |
 | `VENDOR_DIR` | `/opt/turing-vendor` | `node.exe` 与 `turing-sdk/` 挂载目录 |
 | `OUTPUT_DIR` | `/turing-token` | token 输出根目录 |
 | `OUTPUT_FILE` | `$OUTPUT_DIR/device-token.txt` | 单路模式输出文件路径 |
 | `WINE_PROFILES` | 空 | 逗号分隔的 profile 列表，设置后启用多路模式 |
 | `WINE_PROFILES_DIR` | `/wine-profiles` | 多路模式下的 `WINEPREFIX` 根目录 |
+| `FEEDER_AUTO_PROFILES` | `0` | 设为 `1` 后接受任意 profile 名（管理台下发的 `sim-…` 动态 profile），首次访问自动创建独立前缀；启动时还会扫描 `WINE_PROFILES_DIR` 下已有的 `sim-*` 前缀 |
 | `FEEDER_HTTP_PORT` | 空 | 设置后启动内置 `http_server.py` |
 | `FEEDER_HTTP_HOST` | `0.0.0.0` | HTTP 服务监听地址 |
 | `FEEDER_API_KEY` | 空 | HTTP 接口鉴权密钥 |
